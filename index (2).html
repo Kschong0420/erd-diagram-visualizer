@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SQL to tables</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: exact, quiet engineering datasheet
+   IDEA: a schema plate, the printed sheet a DBA pins above the desk
+   PICTURE: the live diagram of table cards joined by crow's-foot lines
+   COLOUR and TYPE: cobalt strip, white, ink, pale blue zones / Space Grotesk titles, Inter body, mono for SQL
+   LAYOUT: title strip, SQL editor left, diagram right, stacked under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mut:light-dark(#596075,#9aa3b8);--zone:light-dark(#eef2ff,#11172e);--line:light-dark(#d3daf0,#27304f);--card:light-dark(#ffffff,#0f1427);--hd:light-dark(#0b0d12,#2a3352);--co:#1240e0;--coi:light-dark(#1240e0,#86a2ff);--warn:light-dark(#a33a00,#ffb27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;margin:0}
+.strip{background:var(--co);color:#fff;padding:18px max(5vw,16px)}
+.strip h1{font-size:clamp(26px,3.4vw,36px);line-height:1.05}
+.strip p{margin:6px 0 0;max-width:68ch;color:#dfe6ff;font-size:15px}
+.work{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;padding:20px max(3vw,16px) 40px;max-width:1600px;margin:0 auto}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.panel{display:flex;flex-direction:column;gap:10px}
+label.l{font-weight:600;font-size:14px}
+textarea{width:100%;min-height:420px;resize:vertical;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;color:var(--ink);background:var(--zone);border:1px solid var(--line);border-radius:6px;padding:12px;tab-size:2;white-space:pre;overflow-wrap:normal;overflow-x:auto}
+@media(max-width:900px){textarea{min-height:240px;font-size:16px}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:500 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+button:hover,.btn:hover{border-color:var(--coi)}
+button:focus-visible,.btn:focus-within,textarea:focus-visible{outline:2px solid var(--coi);outline-offset:2px}
+button.pri{background:var(--co);border-color:var(--co);color:#fff}
+button[aria-pressed=true]{background:var(--hd);color:#fff;border-color:var(--hd)}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.stats div{padding:8px 12px;border-inline-start:1px solid var(--line)}.stats div:first-child{border:0}
+.stats b{display:block;font:600 24px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:var(--mut)}
+.warn{font-size:13px;color:var(--warn);margin:0;padding-inline-start:18px}
+.hint{font-size:13px;color:var(--mut);margin:0}
+.canvas{position:relative;overflow:auto;height:min(78vh,860px);min-height:420px;border:1px solid var(--line);border-radius:6px;background-color:var(--zone);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:18px 18px}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--co)}
+.stepbox{display:flex;flex-direction:column;gap:6px}
+.grp.wrap{flex-wrap:wrap;align-self:flex-start;max-width:100%}
+.grp button:disabled{opacity:.4;cursor:default}
+#stepInfo{font-size:14px;color:var(--ink);max-width:90ch}
+.zw{position:relative}
+.stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.canvas:focus-visible{outline:2px solid var(--coi);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.grp{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.grp button{border:0;border-radius:0;border-inline-start:1px solid var(--line);min-width:44px;justify-content:center}
+.grp button:first-child{border-inline-start:0}
+.grp output{display:inline-flex;align-items:center;justify-content:center;min-width:58px;font:500 14px Inter;font-variant-numeric:tabular-nums;border-inline-start:1px solid var(--line);background:var(--card)}
+.grp .lab{display:inline-flex;align-items:center;padding:0 10px;font-size:13px;color:var(--mut);background:var(--card)}
+.preview{border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--card)}
+.preview img{max-width:100%;height:auto;display:block;margin-top:8px;border:1px solid var(--line)}
+.stage>svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.stage path{fill:none;stroke:var(--coi);stroke-width:1.5;transition:opacity .15s}
+.stage .ft{stroke-width:1.5}
+svg.focus path{opacity:.12}svg.focus path.on{opacity:1;stroke-width:2.2}
+.tc{position:absolute;width:262px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 1px 0 var(--line),0 6px 18px rgba(18,64,224,.08);font-size:13px}
+.tc header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--hd);color:#fff;border-radius:5px 5px 0 0;cursor:grab;touch-action:none;user-select:none}
+.tc.fact header{background:var(--co)}
+.tc header b{font:600 14px "Space Grotesk",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc header i{font-style:normal;font-size:12px;opacity:.85;white-space:nowrap}
+.tc .r{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid var(--line)}
+.tc .r.mg{background:var(--zone)}.tc .r.mg .n{font-style:italic}
+.mgk{font-size:12px;color:var(--coi);text-align:center}
+.tc .r .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc .r .n.nn{font-weight:600}
+.tc .r .t{font:12px "JetBrains Mono",monospace;color:var(--mut);white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.k{font:600 11px Inter,sans-serif;border-radius:3px;padding:1px 3px;text-align:center;line-height:1.3}
+.k.pk{background:var(--co);color:#fff}.k.fk{border:1px solid var(--coi);color:var(--coi)}.k.pf{background:var(--co);color:#fff;box-shadow:inset 0 -2px 0 #ffffff80}
+.empty{padding:40px;color:var(--mut);max-width:48ch}
+.dict{display:flex;flex-direction:column;gap:22px}
+.dict h3{font-size:18px;margin-bottom:6px}.dict h3 small{font:400 13px Inter;color:var(--mut);margin-inline-start:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:start;font-weight:600;background:var(--zone);border-bottom:1px solid var(--line);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:top}
+td.mono{font:13px "JetBrains Mono",monospace;white-space:nowrap}
+pre{overflow-x:auto;background:var(--zone);padding:12px;border-radius:6px;font:13px "JetBrains Mono",monospace}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.stage path{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="strip">
+  <h1>SQL to tables</h1>
+  <p>Paste CREATE TABLE statements. Each table becomes a card with its keys, and foreign keys become crow's-foot lines. Drag cards by their header to rearrange.</p>
+</header>
+<main class="work">
+  <section class="panel">
+    <label class="l" for="sql">SQL</label>
+    <textarea id="sql" spellcheck="false" aria-describedby="hint"></textarea>
+    <p class="hint" id="hint">Reads CREATE TABLE, inline or table-level PRIMARY KEY and FOREIGN KEY, ALTER TABLE ADD constraints, and -- comments as column notes. Works with BigQuery, MySQL, PostgreSQL and SQL Server style DDL.</p>
+    <div class="row">
+      <button id="sample" type="button">Load CycleWorks sample</button>
+      <label class="btn">Open .sql file<input id="file" type="file" accept=".sql,.txt,.ddl"></label>
+      <button id="clear" type="button">Clear</button>
+      <button id="restore" type="button" hidden>Restore my previous SQL</button>
+    </div>
+    <div class="stats" aria-live="polite">
+      <div><b id="sT">0</b><span>tables</span></div>
+      <div><b id="sC">0</b><span>columns</span></div>
+      <div><b id="sR">0</b><span>relationships</span></div>
+    </div>
+    <ul class="warn" id="warn"></ul>
+  </section>
+  <section class="panel">
+    <div class="row">
+      <button type="button" id="vD" aria-pressed="true">Diagram</button>
+      <button type="button" id="vT" aria-pressed="false">Data dictionary</button>
+      <button type="button" id="relayout">Auto layout</button>
+      <label class="chk"><input type="checkbox" id="hideIso" checked> Hide unconnected tables</label>
+
+      <button type="button" id="copy" class="pri">Copy as Markdown</button>
+      <span class="hint" id="msg" aria-live="polite"></span>
+    </div>
+    <div class="stepbox">
+      <div class="grp wrap" role="group" aria-label="Normalisation step" id="steps"></div>
+      <p class="hint" id="stepInfo" aria-live="polite"></p>
+    </div>
+    <div class="bar" id="dbar">
+      <div class="grp" role="group" aria-label="Zoom">
+        <button type="button" id="zOut" aria-label="Zoom out">−</button>
+        <output id="zVal">100%</output>
+        <button type="button" id="zIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zFit">Fit</button>
+        <button type="button" id="z100">100%</button>
+      </div>
+      <div class="grp" role="group" aria-label="Export diagram">
+        <span class="lab">Export</span>
+        <button type="button" data-x="png">PNG</button>
+        <button type="button" data-x="jpg">JPG</button>
+        <button type="button" data-x="pdf">PDF</button>
+      </div>
+    </div>
+    <div class="legend"><span><em class="k pk">PK</em>primary key</span><span><em class="k fk">FK</em>foreign key</span><span><em class="k pf">PF</em>both</span><span>Bold name = NOT NULL</span><span>Blue header = fact table</span><span>Ctrl or ⌘ + scroll to zoom</span></div>
+    <div class="canvas" id="canvas" tabindex="0" aria-label="Diagram. Plus and minus keys zoom, 0 fits."><div class="zw" id="zw"><div class="stage" id="stage"><svg id="lines"></svg></div></div></div>
+    <div class="preview" id="prev" hidden><p class="hint" id="prevMsg"></p><img id="prevImg" alt="Exported diagram"></div>
+    <div class="dict" id="dict" hidden></div>
+    <pre id="mdOut" hidden></pre>
+  </section>
+</main>
+<script>
+{
+const SAMPLE=`-- CycleWorks snowflake warehouse (BigQuery)
+CREATE TABLE cycleworks_dw.dim_category (
+  category_id    STRING NOT NULL,  -- First 2 chars of prd_key, e.g. CO
+  category_name  STRING,           -- Assumed from code
+  PRIMARY KEY (category_id) NOT ENFORCED
+);
+
+CREATE TABLE cycleworks_dw.dim_subcategory (
+  subcategory_id    STRING NOT NULL,  -- First 5 chars of prd_key, e.g. CO-RF
+  category_id       STRING NOT NULL,
+  PRIMARY KEY (subcategory_id) NOT ENFORCED,
+  FOREIGN KEY (category_id) REFERENCES cycleworks_dw.dim_category (category_id) NOT ENFORCED
+);
+
+CREATE TABLE cycleworks_dw.dim_product (
+  product_key        INT64 NOT NULL,   -- Surrogate key
+  prd_id             INT64,            -- Business identifier
+  product_number     STRING,           -- Matches sls_prd_key
+  product_name       STRING,
+  product_cost       NUMERIC,
+  subcategory_id     STRING,
+  product_line       STRING,           -- Road, Mountain, Other Sales, Touring, Unknown
+  start_date         DATE,
+  end_date           DATE,             -- Derived from next version start
+  is_current         BOOL,
+  PRIMARY KEY (product_key) NOT ENFORCED,
+  FOREIGN KEY (subcategory_id) REFERENCES cycleworks_dw.dim_subcategory (subcategory_id) NOT ENFORCED
+);
+
+CREATE TABLE cycleworks_dw.dim_customer (
+  customer_key    INT64 NOT NULL,   -- Surrogate key
+  cst_id          INT64 NOT NULL,   -- One row per cst_id
+  cst_key         STRING,
+  first_name      STRING,
+  last_name       STRING,
+  marital_status  STRING,
+  gender          STRING,
+  create_date     DATE,
+  PRIMARY KEY (customer_key) NOT ENFORCED
+);
+
+CREATE TABLE cycleworks_dw.dim_date (
+  date_key    INT64 NOT NULL,   -- yyyymmdd, -1 = unknown
+  full_date   DATE,
+  day         INT64,
+  month       INT64,
+  month_name  STRING,
+  quarter     INT64,
+  year        INT64,
+  PRIMARY KEY (date_key) NOT ENFORCED
+);
+
+CREATE TABLE cycleworks_dw.fact_sales (
+  order_number    STRING NOT NULL,  -- Degenerate dimension
+  product_key     INT64  NOT NULL,
+  customer_key    INT64  NOT NULL,
+  order_date_key  INT64  NOT NULL,
+  ship_date_key   INT64  NOT NULL,
+  due_date_key    INT64  NOT NULL,
+  sales_amount    NUMERIC,          -- Measure
+  quantity        INT64,            -- Measure
+  unit_price      NUMERIC,          -- Measure
+  PRIMARY KEY (order_number, product_key) NOT ENFORCED,
+  FOREIGN KEY (product_key) REFERENCES cycleworks_dw.dim_product (product_key) NOT ENFORCED,
+  FOREIGN KEY (customer_key) REFERENCES cycleworks_dw.dim_customer (customer_key) NOT ENFORCED,
+  FOREIGN KEY (order_date_key) REFERENCES cycleworks_dw.dim_date (date_key) NOT ENFORCED,
+  FOREIGN KEY (ship_date_key) REFERENCES cycleworks_dw.dim_date (date_key) NOT ENFORCED,
+  FOREIGN KEY (due_date_key) REFERENCES cycleworks_dw.dim_date (date_key) NOT ENFORCED
+);`;
+
+const $=id=>document.getElementById(id);
+const ta=$('sql'),stage=$('stage'),svg=$('lines'),canvas=$('canvas'),dict=$('dict');
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ID=String.raw`([\x60"\[\]\w.$\-]+)`;
+const clean=n=>String(n).replace(/[\x60"\[\]]/g,'').trim();
+const short=n=>{const p=clean(n).split('.');return p[p.length-1]};
+const list=s=>(s||'').split(',').map(clean).filter(Boolean);
+const C1='\u0001';
+
+function splitTop(body){
+  const parts=[];let cur='',d=0,a=0,q=null;
+  for(let i=0;i<body.length;i++){
+    const ch=body[i];
+    if(q){cur+=ch;if(ch===q)q=null;continue}
+    if(ch==="'"||ch==='"'||ch==='\x60'){q=ch;cur+=ch;continue}
+    if(ch==='(')d++;else if(ch===')')d--;
+    else if(ch==='<'&&/[A-Za-z]\s*$/.test(cur))a++;else if(ch==='>'&&a>0)a--;
+    if(ch===','&&d===0&&a===0){
+      parts.push(cur);cur='';
+      const m=body.slice(i+1).match(/^[ \t]*\u0001([^\u0001]*)\u0001/);
+      if(m){parts[parts.length-1]+=' '+C1+m[1]+C1;i+=m[0].length}
+      continue}
+    cur+=ch}
+  if(cur.trim())parts.push(cur);
+  return parts}
+
+function matchParen(s,open){
+  let d=0,q=null;
+  for(let i=open;i<s.length;i++){const ch=s[i];
+    if(q){if(ch===q)q=null;continue}
+    if(ch==="'"||ch==='"'||ch==='\x60'){q=ch;continue}
+    if(ch==='(')d++;else if(ch===')'){d--;if(d===0)return i}}
+  return -1}
+
+function parse(sql){
+  const out={tables:[],rels:[],views:0,warn:[]};
+  let s=sql.replace(/\/\*[\s\S]*?\*\//g,' ');
+  s=s.replace(/--([^\n]*)/g,(m,c)=>C1+encodeURIComponent(c.trim())+C1);
+  const re=new RegExp(String.raw`CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMP(?:ORARY)?\s+)?(?:EXTERNAL\s+)?(TABLE|VIEW|MATERIALIZED\s+VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?`+ID,'gi');
+  const fkRefs=[];let m;
+  while((m=re.exec(s))){
+    if(/VIEW/i.test(m[1])){out.views++;continue}
+    const full=clean(m[2]);let i=re.lastIndex;
+    while(i<s.length&&/\s/.test(s[i]))i++;
+    if(s[i]!=='('){out.warn.push(`${short(full)}: created without a column list (e.g. AS SELECT), skipped`);continue}
+    const close=matchParen(s,i);
+    if(close<0){out.warn.push(`${short(full)}: missing closing bracket`);continue}
+    re.lastIndex=close;
+    const t={name:short(full),full,cols:[],pk:[]};
+    for(const raw of splitTop(s.slice(i+1,close))){
+      const notes=[];
+      let p=raw.replace(/\u0001([^\u0001]*)\u0001/g,(x,c)=>{const v=decodeURIComponent(c);if(v)notes.push(v);return ' '}).trim();
+      if(!p)continue;
+      const od=p.match(/OPTIONS\s*\(\s*description\s*=\s*(['"])(.*?)\1/i);if(od)notes.push(od[2]);
+      const cm=p.match(/\bCOMMENT\s+(['"])(.*?)\1/i);if(cm)notes.push(cm[2]);
+      p=p.replace(/^CONSTRAINT\s+\S+\s+/i,'');
+      const U=p.toUpperCase();
+      if(/^PRIMARY\s+KEY/.test(U)){const x=p.match(/\(([^)]*)\)/);if(x)t.pk.push(...list(x[1]));continue}
+      if(/^FOREIGN\s+KEY/.test(U)){
+        const x=p.match(new RegExp(String.raw`FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+`+ID+String.raw`\s*(?:\(([^)]*)\))?`,'i'));
+        if(x)fkRefs.push({from:t.name,fc:list(x[1]),to:short(x[2]),tc:list(x[3])});continue}
+      if(/^(UNIQUE|INDEX|KEY|CHECK|FULLTEXT|SPATIAL|PERIOD|EXCLUDE|LIKE)\b/.test(U))continue;
+      const nm=p.match(/^(\x60[^\x60]+\x60|"[^"]+"|\[[^\]]+\]|\S+)\s*([\s\S]*)$/);
+      if(!nm)continue;
+      const rest=nm[2];
+      const k=(' '+rest).search(/\s(NOT\s+NULL|NULL|PRIMARY\s+KEY|REFERENCES|DEFAULT|UNIQUE|AUTO_INCREMENT|AUTOINCREMENT|IDENTITY|OPTIONS|CHECK|COLLATE|GENERATED|COMMENT|CONSTRAINT)\b/i);
+      const col={name:clean(nm[1]),type:(k<0?rest:rest.slice(0,Math.max(0,k-1))).trim().replace(/\s+/g,' ')||'(none)',nn:/\bNOT\s+NULL\b/i.test(rest),pk:false,fk:null,uq:/\bUNIQUE\b/i.test(rest),notes:notes.join('. ')};
+      if(/\bPRIMARY\s+KEY\b/i.test(rest)){col.pk=true;col.nn=true}
+      const rf=rest.match(new RegExp(String.raw`\bREFERENCES\s+`+ID+String.raw`\s*(?:\(([^)]*)\))?`,'i'));
+      if(rf)fkRefs.push({from:t.name,fc:[col.name],to:short(rf[1]),tc:list(rf[2])});
+      t.cols.push(col)}
+    if(!t.cols.length)out.warn.push(`${t.name}: no columns found`);
+    out.tables.push(t)}
+  const alt=new RegExp(String.raw`ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?`+ID+String.raw`\s+ADD\s+(?:CONSTRAINT\s+\S+\s+)?(?:PRIMARY\s+KEY\s*\(([^)]*)\)|FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+`+ID+String.raw`\s*(?:\(([^)]*)\))?)`,'gi');
+  while((m=alt.exec(s))){
+    const tn=short(m[1]);
+    if(m[2]){const t=out.tables.find(x=>x.name.toLowerCase()===tn.toLowerCase());if(t)t.pk.push(...list(m[2]))}
+    else fkRefs.push({from:tn,fc:list(m[3]),to:short(m[4]),tc:list(m[5])})}
+  const idx=new Map();out.tables.forEach((t,i)=>idx.set(t.name.toLowerCase(),i));
+  for(const t of out.tables)for(const c of t.cols)if(t.pk.some(p=>p.toLowerCase()===c.name.toLowerCase())){c.pk=true;c.nn=true}
+  for(const t of out.tables)for(const p of t.pk)if(!t.cols.some(c=>c.name.toLowerCase()===p.toLowerCase()))out.warn.push(`${t.name}: primary key column ${p} is not defined`);
+  for(const r of fkRefs){
+    const a=idx.get(r.from.toLowerCase()),b=idx.get(r.to.toLowerCase());
+    if(a===undefined){out.warn.push(`ALTER TABLE refers to unknown table ${r.from}`);continue}
+    if(b===undefined){out.warn.push(`${r.from}.${r.fc.join(', ')} references ${r.to}, which is not defined here`);continue}
+    const tc=r.tc.length?r.tc:out.tables[b].cols.filter(c=>c.pk).map(c=>c.name);
+    const ci=out.tables[a].cols.findIndex(c=>c.name.toLowerCase()===(r.fc[0]||'').toLowerCase());
+    const pi=out.tables[b].cols.findIndex(c=>c.name.toLowerCase()===(tc[0]||'').toLowerCase());
+    if(ci<0){out.warn.push(`${r.from}: foreign key column ${r.fc[0]} is not defined`);continue}
+    const col=out.tables[a].cols[ci];col.fk=`${out.tables[b].name}.${tc.join(', ')||'?'}`;
+    if(pi<0)out.warn.push(`${r.to}: referenced column ${tc[0]||'(none)'} not found`);
+    out.rels.push({a,b,ci,pi:Math.max(pi,0)})}
+  out.tables.forEach((t,i)=>{const outN=out.rels.filter(r=>r.a===i&&r.b!==i).length,inN=out.rels.filter(r=>r.b===i).length;t.fact=outN>=2&&inN===0});
+  if(out.views)out.warn.push(`${out.views} view(s) skipped, only tables are drawn`);
+  return out}
+
+let M={tables:[],rels:[],warn:[]},pos=new Map(),moved=new Set(),cards=[];
+
+function depths(M){
+  const n=M.tables.length,inc=Array(n).fill(0),out=Array(n).fill(0),d=Array(n).fill(Infinity);
+  M.rels.forEach(r=>{if(r.a!==r.b){out[r.a]++;inc[r.b]++}});
+  for(let i=0;i<n;i++)if(inc[i]===0&&out[i]>0)d[i]=0;
+  for(let k=0;k<n;k++){let ch=false;M.rels.forEach(r=>{if(r.a!==r.b&&d[r.a]+1<d[r.b]){d[r.b]=d[r.a]+1;ch=true}});if(!ch)break}
+  const fin=d.filter(x=>x!==Infinity);
+  return{d,max:fin.length?Math.max(...fin):-1}}
+
+function fold(M,L){
+  const {d}=depths(M),n=M.tables.length;
+  const keep=new Set();for(let i=0;i<n;i++)if(d[i]===Infinity||d[i]<=L)keep.add(i);
+  const tables=M.tables.map(t=>({...t,cols:t.cols.map(c=>({...c}))}));
+  const folded=new Map();
+  keep.forEach(i=>{
+    const D=tables[i],names=new Set(D.cols.map(c=>c.name.toLowerCase()));
+    const walk=(cur,path,prefix,first)=>{
+      const outs=M.rels.filter(r=>r.a===cur&&r.b!==cur&&!keep.has(r.b)&&!path.has(r.b));
+      outs.forEach(r=>{
+        const multi=outs.filter(x=>x.b===r.b).length>1;
+        const fkName=M.tables[r.a].cols[r.ci]?.name||'';
+        const role=multi?fkName.replace(/_(key|id|sk|fk)$/i,'')+'_':'';
+        const pre=prefix+role;
+        (folded.get(r.b)||folded.set(r.b,new Set()).get(r.b)).add(D.name);
+        if(first){const fc=D.cols[r.ci];if(fc&&fc.fk){fc.fk=null;fc.notes=[fc.notes,'Was FK to '+M.tables[r.b].name].filter(Boolean).join('. ')}}
+        M.tables[r.b].cols.forEach(c=>{
+          if(c.pk)return;
+          let nm=pre+c.name;if(names.has(nm.toLowerCase()))nm=M.tables[r.b].name+'_'+nm;
+          names.add(nm.toLowerCase());
+          D.cols.push({...c,name:nm,pk:false,fk:null,uq:false,from:M.tables[r.b].name,notes:[c.notes,'From '+M.tables[r.b].name].filter(Boolean).join('. ')})});
+        walk(r.b,new Set([...path,r.b]),pre,false)})};
+    walk(i,new Set([i]),'',true)});
+  const map=new Map();tables.forEach((t,i)=>{if(keep.has(i))map.set(i,map.size)});
+  const nt=tables.filter((_,i)=>keep.has(i));
+  const nr=M.rels.filter(r=>keep.has(r.a)&&keep.has(r.b)).map(r=>({...r,a:map.get(r.a),b:map.get(r.b)}));
+  return{...M,tables:nt,rels:nr}}
+
+function stepInfo(M,L,max){
+  const {d}=depths(M),nm=i=>M.tables[i].name;
+  const at=k=>M.tables.map((_,i)=>i).filter(i=>d[i]===k);
+  const parentsOf=i=>[...new Set(M.rels.filter(r=>r.b===i&&d[r.a]===d[i]-1).map(r=>nm(r.a)))];
+  const deeper=M.tables.map((_,i)=>i).filter(i=>d[i]!==Infinity&&d[i]>L).map(nm);
+  const still=deeper.length?` Still folded in: ${deeper.join(', ')}.`:'';
+  const fin=L===max?' This is the schema as written. No further normalisation is possible from the keys it declares.':'';
+  if(L===0)return`Step 1, first normal form (1NF). Everything is joined into ${at(0).map(nm).join(', ')} as one wide table. Each value is atomic and rows are identified by the primary key, but every dimension attribute repeats on each row, so updates and storage suffer.${fin}`;
+  if(L===1)return`Step 2, dimensions split out (star). ${at(1).map(nm).join(', ')} now hold their own attributes. Attributes that depended on part of the fact key (2NF) or on another key in the row (3NF) now depend only on their own table's key.${still}${fin}`;
+  const moved=at(L).map(i=>`${nm(i)} out of ${parentsOf(i).join(', ')}`);
+  return`Step ${L+1}, snowflake level ${L}. Splits ${moved.join('; ')}. This removes a transitive dependency: those attributes depended on a code inside the parent table, not on the parent's own key (3NF).${still}${fin}`}
+
+let LEVEL=null;
+
+function keyBadge(c){if(c.from)return'<span class="mgk" title="Folded in from '+esc(c.from)+'">↳</span>';return c.pk&&c.fk?'<em class="k pf">PF</em>':c.pk?'<em class="k pk">PK</em>':c.fk?'<em class="k fk">FK</em>':'<span></span>'}
+
+function renderCards(){
+  stage.querySelectorAll('.tc,.empty').forEach(e=>e.remove());cards=[];
+  if(!M.tables.length){stage.insertAdjacentHTML('beforeend','<p class="empty">No CREATE TABLE statements found yet. Paste your DDL on the left, or load the CycleWorks sample.</p>');svg.innerHTML='';stage.style.width=stage.style.height='';SW=SH=0;$('zw').style.width=$('zw').style.height='';return}
+  M.tables.forEach((t,i)=>{
+    const el=document.createElement('div');el.className='tc'+(t.fact?' fact':'');el.dataset.i=i;
+    el.innerHTML=`<header><b title="${esc(t.full)}">${esc(t.name)}</b><i>${t.fact?'fact':t.cols.length+' cols'}</i></header>`+
+      t.cols.map((c,ci)=>`<div class="r${c.from?' mg':''}" data-c="${ci}" title="${esc([c.notes,c.fk?'References '+c.fk:'',c.nn?'NOT NULL':''].filter(Boolean).join('\n'))}">${keyBadge(c)}<span class="n${c.nn?' nn':''}">${esc(c.name)}</span><span class="t">${esc(c.type)}</span></div>`).join('');
+    stage.appendChild(el);cards.push(el);
+    el.addEventListener('mouseenter',()=>focusT(i));el.addEventListener('mouseleave',()=>focusT(-1));
+    drag(el,i)})}
+
+function layout(force){
+  const n=M.tables.length;if(!n)return;
+  if(force){moved.clear()}
+  const rank=Array(n).fill(0),linked=Array(n).fill(false);
+  M.rels.forEach(r=>{if(r.a!==r.b){linked[r.a]=linked[r.b]=true}});
+  for(let k=0;k<n;k++){let ch=false;for(const r of M.rels)if(r.a!==r.b&&rank[r.b]<rank[r.a]+1&&rank[r.a]+1<n){rank[r.b]=rank[r.a]+1;ch=true}if(!ch)break}
+  const maxR=Math.max(0,...rank.filter((_,i)=>linked[i]));
+  for(let i=0;i<n;i++)if(!linked[i])rank[i]=M.rels.length?maxR+1:i%3;
+  const cols=[];rank.forEach((r,i)=>(cols[r]=cols[r]||[]).push(i));
+  const order=new Map();
+  cols.forEach((c,r)=>{if(!c)return;
+    if(r>0)c.sort((x,y)=>bary(x)-bary(y));
+    c.forEach((t,k)=>order.set(t,k))});
+  function bary(t){const ns=M.rels.filter(r=>r.b===t&&order.has(r.a)).map(r=>order.get(r.a));return ns.length?ns.reduce((p,q)=>p+q,0)/ns.length:999}
+  const W=262,GAP=130,VG=28;
+  const hs=cols.map(c=>c?c.reduce((s,i)=>s+cards[i].offsetHeight+VG,-VG):0);
+  const maxH=Math.max(...hs);
+  cols.forEach((c,r)=>{if(!c)return;let y=24+(maxH-hs[r])/2;
+    c.forEach(i=>{if(!moved.has(M.tables[i].name)||!pos.has(M.tables[i].name))pos.set(M.tables[i].name,{x:24+r*(W+GAP),y});y+=cards[i].offsetHeight+VG})});
+  place()}
+
+function place(){
+  let mw=0,mh=0;
+  cards.forEach((el,i)=>{const p=pos.get(M.tables[i].name);el.style.left=p.x+'px';el.style.top=p.y+'px';mw=Math.max(mw,p.x+el.offsetWidth);mh=Math.max(mh,p.y+el.offsetHeight)});
+  SW=mw+40;SH=mh+40;
+  stage.style.width=SW+'px';stage.style.height=SH+'px';
+  svg.setAttribute('width',SW);svg.setAttribute('height',SH);
+  applyZoom();draw()}
+
+let Z=1,SW=0,SH=0;
+function applyZoom(){stage.style.transform=`scale(${Z})`;$('zw').style.width=SW*Z+'px';$('zw').style.height=SH*Z+'px';$('zVal').textContent=Math.round(Z*100)+'%'}
+function setZoom(z,cx,cy){
+  z=Math.min(2.5,Math.max(0.2,z));
+  if(cx===undefined){cx=canvas.clientWidth/2;cy=canvas.clientHeight/2}
+  const wx=(canvas.scrollLeft+cx)/Z,wy=(canvas.scrollTop+cy)/Z;
+  Z=z;applyZoom();canvas.scrollLeft=wx*Z-cx;canvas.scrollTop=wy*Z-cy}
+function fit(){if(!SW)return;setZoom(Math.min(1,(canvas.clientWidth-8)/SW,(canvas.clientHeight-8)/SH));canvas.scrollLeft=canvas.scrollTop=0}
+
+function anchor(i,ci){const el=cards[i],p=pos.get(M.tables[i].name),row=el.querySelector(`[data-c="${ci}"]`);
+  return{x:p.x,w:el.offsetWidth,y:p.y+(row?row.offsetTop+row.offsetHeight/2:18)}}
+
+function draw(){svg.innerHTML=geom().map(g=>`<path class="${g.tag}" d="${g.d}"/>`).join('')}
+
+function geom(){
+  const out=[];
+  M.rels.forEach(r=>{
+    const A=anchor(r.a,r.ci),B=anchor(r.b,r.pi);
+    let x1,x2,d1,d2;
+    if(r.a===r.b){x1=A.x+A.w;x2=B.x+B.w;d1=d2=1}
+    else if(Math.abs((A.x+A.w/2)-(B.x+B.w/2))<A.w*0.6){x1=A.x+A.w;x2=B.x+B.w;d1=d2=1}
+    else if(B.x+B.w/2>A.x+A.w/2){x1=A.x+A.w;x2=B.x;d1=1;d2=-1}
+    else{x1=A.x;x2=B.x+B.w;d1=-1;d2=1}
+    const bend=Math.max(50,Math.abs(x2-x1)/2);
+    const tag=`t${r.a} t${r.b}`;
+    const sx=x1+d1*14,ex=x2+d2*14;
+    out.push({tag,d:`M${sx} ${A.y}C${sx+d1*bend} ${A.y} ${ex+d2*bend} ${B.y} ${ex} ${B.y}`});
+    out.push({tag,d:`M${x1} ${A.y-7}L${sx} ${A.y}L${x1} ${A.y+7}M${x1} ${A.y}L${sx} ${A.y}`});
+    out.push({tag,d:`M${x2} ${B.y}L${ex} ${B.y}M${x2+d2*6} ${B.y-7}L${x2+d2*6} ${B.y+7}M${x2+d2*10} ${B.y-7}L${x2+d2*10} ${B.y+7}`})});
+  return out}
+
+function fitText(ctx,t,w){if(ctx.measureText(t).width<=w)return t;while(t.length>1&&ctx.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
+function rr(ctx,x,y,w,h,r,top){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,top?[r,r,0,0]:r);else ctx.rect(x,y,w,h)}
+
+function renderCanvas(bg){
+  if(!M.tables.length)return null;
+  let x0=1e9,y0=1e9,x1=0,y1=0;
+  cards.forEach((el,i)=>{const p=pos.get(M.tables[i].name);x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x+el.offsetWidth);y1=Math.max(y1,p.y+el.offsetHeight)});
+  const pad=40,ox=x0-pad,oy=y0-pad,w=x1-x0+pad*2+60,h=y1-y0+pad*2;
+  const s=Math.min(2,Math.sqrt(60e6/(w*h)),16000/Math.max(w,h));
+  const cv=document.createElement('canvas');cv.width=Math.ceil(w*s);cv.height=Math.ceil(h*s);
+  const ctx=cv.getContext('2d');ctx.scale(s,s);
+  ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);ctx.translate(-ox,-oy);
+  const INK='#0b0d12',MUT='#596075',LINE='#d3daf0',CO='#1240e0',sans='Inter, Arial, sans-serif',mono='"JetBrains Mono", Consolas, monospace';
+  ctx.strokeStyle=CO;ctx.lineWidth=1.5;
+  geom().forEach(g=>ctx.stroke(new Path2D(g.d)));
+  cards.forEach((el,i)=>{
+    const t=M.tables[i],p=pos.get(t.name),cw=el.offsetWidth,ch=el.offsetHeight,hd=el.querySelector('header'),hh=hd.offsetHeight;
+    rr(ctx,p.x,p.y,cw,ch,6);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=LINE;ctx.lineWidth=1;ctx.stroke();
+    rr(ctx,p.x,p.y,cw,hh,6,true);ctx.fillStyle=t.fact?CO:INK;ctx.fill();
+    ctx.textBaseline='middle';ctx.fillStyle='#fff';
+    const tag=t.fact?'fact':t.cols.length+' cols';ctx.font=`12px ${sans}`;const tw=ctx.measureText(tag).width;
+    ctx.textAlign='right';ctx.fillText(tag,p.x+cw-10,p.y+hh/2);
+    ctx.textAlign='left';ctx.font=`600 14px "Space Grotesk", ${sans}`;ctx.fillText(fitText(ctx,t.name,cw-tw-30),p.x+10,p.y+hh/2);
+    t.cols.forEach((c,ci)=>{
+      const row=el.querySelector(`[data-c="${ci}"]`);if(!row)return;
+      const ry=p.y+row.offsetTop,rh=row.offsetHeight,cy=ry+rh/2;
+      if(c.from){ctx.fillStyle='#eef2ff';ctx.fillRect(p.x+1,ry,cw-2,rh);ctx.fillStyle=CO;ctx.font=`12px ${sans}`;ctx.textAlign='center';ctx.fillText('↳',p.x+23,cy)}
+      ctx.strokeStyle=LINE;ctx.beginPath();ctx.moveTo(p.x,ry+.5);ctx.lineTo(p.x+cw,ry+.5);ctx.stroke();
+      const k=c.from?'':c.pk&&c.fk?'PF':c.pk?'PK':c.fk?'FK':'';
+      if(k){rr(ctx,p.x+10,cy-8,26,16,3);if(k==='FK'){ctx.strokeStyle=CO;ctx.stroke();ctx.fillStyle=CO}else{ctx.fillStyle=CO;ctx.fill();ctx.fillStyle='#fff'}
+        ctx.font=`600 11px ${sans}`;ctx.textAlign='center';ctx.fillText(k,p.x+23,cy+.5)}
+      ctx.font=`12px ${mono}`;const ty=fitText(ctx,c.type,110),tyw=ctx.measureText(ty).width;
+      ctx.fillStyle=MUT;ctx.textAlign='right';ctx.fillText(ty,p.x+cw-10,cy);
+      ctx.fillStyle=INK;ctx.textAlign='left';ctx.font=`${c.from?'italic ':''}${c.nn?600:400} 13px ${sans}`;
+      ctx.fillText(fitText(ctx,c.name,cw-46-tyw-16),p.x+46,cy)})});
+  return{cv,w,h}}
+
+let dl;
+async function saveFile(name,blob){
+  if(window.claude&&window.claude.use){
+    if(dl===undefined)dl=await window.claude.use('downloads');
+    if(!dl)throw{code:'unavailable'};
+    return dl.save({filename:name,data:blob})}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return{status:'saved'}}
+
+function loadJsPDF(){return window.jspdf?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=ok;sc.onerror=()=>no(new Error('PDF library did not load. Check your internet connection.'));document.head.appendChild(sc)})}
+
+async function exportAs(fmt){
+  const msg=$('msg');
+  if(!M.tables.length){msg.textContent='Nothing to export yet';return}
+  if(canvas.hidden)view(true);
+  msg.textContent='Preparing '+fmt.toUpperCase()+'…';
+  try{
+    if(document.fonts)await document.fonts.ready;
+    const r=renderCanvas(fmt==='jpg'?'#ffffff':'#ffffff');
+    let blob;
+    if(fmt==='pdf'){
+      await loadJsPDF();
+      const W=r.w*0.75,H=r.h*0.75,doc=new window.jspdf.jsPDF({orientation:W>H?'l':'p',unit:'pt',format:[W,H]});
+      doc.addImage(r.cv.toDataURL('image/png'),'PNG',0,0,W,H);blob=doc.output('blob')}
+    else blob=await new Promise(ok=>r.cv.toBlob(ok,fmt==='jpg'?'image/jpeg':'image/png',0.95));
+    const res=await saveFile('erd-diagram.'+fmt,blob);
+    msg.textContent=res&&res.status==='delivered'?'Sent':'Saved erd-diagram.'+fmt;$('prev').hidden=true}
+  catch(e){
+    const code=e&&e.code;
+    if(code==='declined'){msg.textContent='Download cancelled';return}
+    if(code==='rate_limited'){msg.textContent='A download prompt is already open, try again in a moment';return}
+    if(fmt==='pdf'&&!(code)){msg.textContent=(e&&e.message)||'PDF export failed';return}
+    msg.textContent='Download is not available here';
+    if(fmt!=='pdf'){const r=renderCanvas('#ffffff');$('prevImg').src=r.cv.toDataURL(fmt==='jpg'?'image/jpeg':'image/png',0.95);$('prevMsg').textContent='Right-click the image (or long-press on a phone) and choose Save image.';$('prev').hidden=false}}}
+
+function focusT(i){
+  if(i<0){svg.classList.remove('focus');svg.querySelectorAll('.on').forEach(p=>p.classList.remove('on'));return}
+  svg.classList.add('focus');svg.querySelectorAll('path').forEach(p=>p.classList.toggle('on',p.classList.contains('t'+i)))}
+
+function drag(el,i){
+  const hd=el.querySelector('header');let st=null,raf=0;
+  hd.addEventListener('pointerdown',e=>{const p=pos.get(M.tables[i].name);st={x:e.clientX,y:e.clientY,px:p.x,py:p.y};hd.setPointerCapture(e.pointerId);hd.style.cursor='grabbing'});
+  hd.addEventListener('pointermove',e=>{if(!st)return;
+    pos.set(M.tables[i].name,{x:Math.max(0,st.px+(e.clientX-st.x)/Z),y:Math.max(0,st.py+(e.clientY-st.y)/Z)});moved.add(M.tables[i].name);
+    if(!raf)raf=requestAnimationFrame(()=>{raf=0;place()})});
+  const end=()=>{st=null;hd.style.cursor=''};
+  hd.addEventListener('pointerup',end);hd.addEventListener('pointercancel',end)}
+
+function renderDict(){
+  if(!M.tables.length){dict.innerHTML='<p class="empty">Nothing to show yet.</p>';return}
+  dict.innerHTML=M.tables.map(t=>`<div><h3>${esc(t.name)}<small>${t.fact?'Fact table':'Table'} · ${t.cols.length} columns${t.pk.length||t.cols.some(c=>c.pk)?' · PK: '+esc(t.cols.filter(c=>c.pk).map(c=>c.name).join(', ')):''}</small></h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Key</th><th>Column</th><th>Type</th><th>Nullable</th><th>References</th><th>Notes</th></tr></thead><tbody>${
+  t.cols.map(c=>`<tr><td>${[c.pk?'PK':'',c.fk?'FK':'',c.uq?'UQ':''].filter(Boolean).join(', ')}</td><td class="mono">${esc(c.name)}</td><td class="mono">${esc(c.type)}</td><td>${c.nn?'No':'Yes'}</td><td>${c.fk?esc(c.fk):''}</td><td>${esc(c.notes)}</td></tr>`).join('')}</tbody></table></div></div>`).join('')}
+
+function toMd(){
+  return M.tables.map(t=>`### ${t.name}\n\n| Key | Column | Type | Nullable | References | Notes |\n|---|---|---|---|---|---|\n`+
+    t.cols.map(c=>`| ${[c.pk?'PK':'',c.fk?'FK':'',c.uq?'UQ':''].filter(Boolean).join(', ')} | ${c.name} | ${c.type} | ${c.nn?'No':'Yes'} | ${c.fk||''} | ${(c.notes||'').replace(/\|/g,'\\|')} |`).join('\n')).join('\n\n')}
+
+function run(){
+  try{M=parse(ta.value)}catch(e){M={tables:[],rels:[],warn:['Could not read this SQL: '+e.message]}}
+  if($('hideIso').checked&&M.rels.length){
+    const linked=new Set();M.rels.forEach(r=>{linked.add(r.a);linked.add(r.b)});
+    const hidden=M.tables.filter((_,i)=>!linked.has(i)).map(t=>t.name);
+    if(hidden.length){
+      const map=new Map();const keep=M.tables.filter((_,i)=>linked.has(i));
+      M.tables.forEach((t,i)=>{if(linked.has(i))map.set(i,map.size)});
+      M.rels=M.rels.map(r=>({...r,a:map.get(r.a),b:map.get(r.b)}));M.tables=keep;
+      M.warn.unshift(`${hidden.length} table(s) with no relationships hidden: ${hidden.join(', ')}`)}}
+  const dp=depths(M);renderSteps(dp.max);
+  if(dp.max>=0){const L=LEVEL===null||LEVEL>dp.max?dp.max:LEVEL;$('stepInfo').textContent=stepInfo(M,L,dp.max);$('stepInfo').hidden=false;if(L<dp.max)M=fold(M,L)}
+  else{$('stepInfo').hidden=true}
+  $('sT').textContent=M.tables.length;$('sC').textContent=M.tables.reduce((s,t)=>s+t.cols.length,0);$('sR').textContent=M.rels.length;
+  $('warn').innerHTML=M.warn.map(w=>`<li>${esc(w)}</li>`).join('');
+  for(const k of [...pos.keys()])if(!M.tables.some(t=>t.name===k)){pos.delete(k);moved.delete(k)}
+  renderCards();layout(false);renderDict();$('mdOut').hidden=true;
+  try{localStorage.setItem('sqlToTables',ta.value)}catch(e){}}
+
+let tm;ta.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(run,250)});
+$('sample').addEventListener('click',()=>{ta.value=SAMPLE;moved.clear();run()});
+$('clear').addEventListener('click',()=>{ta.value='';run();ta.focus()});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{ta.value=t;moved.clear();run()});e.target.value=''});
+$('relayout').addEventListener('click',()=>{layout(true)});
+try{if(localStorage.getItem('sqlToTablesHide')==='0')$('hideIso').checked=false}catch(e){}
+function stepName(k,max){return k===0?'1NF flat':k===1?'Star':k===max?'Snowflake (full)':'Snowflake L'+k}
+function renderSteps(max){
+  const g=$('steps');if(max<1){g.hidden=true;return}g.hidden=false;
+  const cur=LEVEL===null||LEVEL>max?max:LEVEL;
+  const sig=max+':'+cur;if(g.dataset.sig===sig)return;g.dataset.sig=sig;
+  let h=`<button type="button" data-s="prev" aria-label="Previous step"${cur===0?' disabled':''}>←</button>`;
+  for(let k=0;k<=max;k++)h+=`<button type="button" data-s="${k}" aria-pressed="${k===cur}">${k+1} · ${esc(stepName(k,max))}</button>`;
+  h+=`<button type="button" data-s="next" aria-label="Next step"${cur===max?' disabled':''}>→</button>`;
+  g.innerHTML=h}
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+  const max=depths(parse(ta.value)).max;let cur=LEVEL===null||LEVEL>max?max:LEVEL;
+  const s=b.dataset.s;LEVEL=s==='prev'?Math.max(0,cur-1):s==='next'?Math.min(max,cur+1):+s;moved.clear();run()});
+$('hideIso').addEventListener('change',()=>{try{localStorage.setItem('sqlToTablesHide',$('hideIso').checked?'1':'0')}catch(e){}moved.clear();run()});
+function view(d){$('vD').setAttribute('aria-pressed',d);$('vT').setAttribute('aria-pressed',!d);canvas.hidden=!d;dict.hidden=d;$('relayout').hidden=!d;$('dbar').hidden=!d;if(!d)$('prev').hidden=true;if(d&&M.tables.length)place()}
+$('zIn').addEventListener('click',()=>setZoom(Z*1.2));
+$('zOut').addEventListener('click',()=>setZoom(Z/1.2));
+$('z100').addEventListener('click',()=>setZoom(1));
+$('zFit').addEventListener('click',fit);
+canvas.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();const b=canvas.getBoundingClientRect();setZoom(Z*Math.exp(-e.deltaY*0.0025),e.clientX-b.left,e.clientY-b.top)},{passive:false});
+canvas.addEventListener('keydown',e=>{if(e.target!==canvas)return;if(e.key==='+'||e.key==='='){setZoom(Z*1.2);e.preventDefault()}else if(e.key==='-'){setZoom(Z/1.2);e.preventDefault()}else if(e.key==='0'){fit();e.preventDefault()}});
+document.querySelectorAll('[data-x]').forEach(b=>b.addEventListener('click',()=>exportAs(b.dataset.x)));
+$('vD').addEventListener('click',()=>view(true));$('vT').addEventListener('click',()=>view(false));
+$('copy').addEventListener('click',()=>{const md=toMd();if(!md){$('msg').textContent='Nothing to copy yet';return}
+  navigator.clipboard.writeText(md).then(()=>{$('msg').textContent='Copied data dictionary as Markdown'},()=>{const o=$('mdOut');o.textContent=md;o.hidden=false;$('msg').textContent='Copy was blocked, select the text below instead'})});
+new ResizeObserver(()=>{if(M.tables.length&&!canvas.hidden)draw()}).observe(canvas);
+
+const SAMPLE_V='cycleworks-6-tables-2026-12-02';
+let saved=null,savedV=null;try{saved=localStorage.getItem('sqlToTables');savedV=localStorage.getItem('sqlToTablesV')}catch(e){}
+if(savedV!==SAMPLE_V){
+  ta.value=SAMPLE;
+  try{localStorage.setItem('sqlToTablesV',SAMPLE_V);if(saved&&saved.trim()&&saved.trim()!==SAMPLE.trim())localStorage.setItem('sqlToTablesPrev',saved)}catch(e){}
+  if(saved&&saved.trim()&&saved.trim()!==SAMPLE.trim()){$('restore').hidden=false;$('msg').textContent='Updated to the latest CycleWorks schema'}}
+else ta.value=saved&&saved.trim()?saved:SAMPLE;
+$('restore').addEventListener('click',()=>{let p=null;try{p=localStorage.getItem('sqlToTablesPrev')}catch(e){}if(p){ta.value=p;moved.clear();run();$('restore').hidden=true;$('msg').textContent='Restored your previous SQL'}});
+document.fonts.ready.then(run);
+}
+</script>
+</body>
+</html>
